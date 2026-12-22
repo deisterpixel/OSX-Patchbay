@@ -97,6 +97,10 @@ Turn off **Launch at login** in the gear menu, quit the app and delete it from `
 sudo rm -rf "/Library/Audio/Plug-Ins/HAL/OSX Patchbay.driver" && sudo killall coreaudiod
 ```
 
+## License
+
+[MIT](LICENSE)
+
 ---
 
 GarageBand, Logic Pro and macOS are trademarks of Apple Inc. This project is not affiliated with Apple or with any app shown in the screenshot.
