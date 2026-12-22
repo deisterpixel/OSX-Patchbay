@@ -12,49 +12,77 @@ struct Patch: Codable, Equatable {
     var targets: [String] = []
     var cables: [Cable] = []
     var enabled = true
+    /// Slider positions below 100 %. Optional, so patches saved by older versions still load.
+    private var volumes: [String: Double]?
+
+    init(sources: [String] = [], targets: [String] = []) {
+        self.sources = sources
+        self.targets = targets
+    }
+
+    private static func key(_ cable: Cable) -> String { cable.source + "→" + cable.target }
+    func volume(_ cable: Cable) -> Double { volumes?[Self.key(cable)] ?? 1 }
+    mutating func setVolume(_ value: Double, of cable: Cable) {
+        guard cables.contains(cable) else { return }
+        volumes = volumes ?? [:]
+        volumes?[Self.key(cable)] = value >= 1 ? nil : max(0, value)
+    }
+    /// Squared, so the slider feels even to the ear.
+    func gain(_ cable: Cable) -> Float { let v = Float(volume(cable)); return v * v }
 
     mutating func connect(_ source: String, _ target: String) {
         let cable = Cable(source: source, target: target)
         guard source != target, !cables.contains(cable) else { return }
         cables.append(cable)
     }
-    mutating func disconnect(_ cable: Cable) { cables.removeAll { $0 == cable } }
+    mutating func disconnect(_ cable: Cable) {
+        cables.removeAll { $0 == cable }
+        volumes?[Self.key(cable)] = nil
+    }
     mutating func removeSource(_ id: String) {
         sources.removeAll { $0 == id }
-        cables.removeAll { $0.source == id }
+        cables.filter { $0.source == id }.forEach { disconnect($0) }
     }
     mutating func removeTarget(_ id: String) {
         targets.removeAll { $0 == id }
-        cables.removeAll { $0.target == id }
+        cables.filter { $0.target == id }.forEach { disconnect($0) }
     }
 
     /// Turns cables into taps. `processes` only contains open apps.
     func requests(open: Set<String>, processes: [String: [AudioObjectID]],
-                  devices: [String: String], recordingTo file: URL?) -> [Router.Request] {
+                  devices: [String: String], systemOutput: String?, recordingTo file: URL?) -> [Router.Request] {
         guard enabled else { return [] }
         let live = cables.filter { cable in
             open.contains(cable.source)
                 && (cable.target == Self.speakers || cable.target == Self.recorder 
                     || (open.contains(cable.target) && devices[cable.target] != nil))
         }
-        func objects(for target: String) -> [AudioObjectID] {
-            live.filter { $0.target == target }.flatMap { processes[$0.source] ?? [] }.sorted()
+        /// The untouched system output is best at full volume; only quieter cables are played by the app.
+        func passesThrough(_ cable: Cable) -> Bool { systemOutput == nil || volume(cable) >= 1 }
+        func inputs(_ cables: [Cable]) -> [TapInput] {
+            cables.map { TapInput(id: $0.source, processes: (processes[$0.source] ?? []).sorted(), gain: gain($0)) }
         }
         var result: [Router.Request] = []
         for source in sources where live.contains(where: { $0.source == source }) {
             let own = (processes[source] ?? []).sorted()
             guard !own.isEmpty else { continue }
-            let heard = live.contains(Cable(source: source, target: Self.speakers))
+            let speaker = Cable(source: source, target: Self.speakers)
+            let heard = live.contains(speaker) && passesThrough(speaker)
             result.append(.init(key: "source." + source, name: "Patchbay Source",
-                                processes: own, muted: !heard))
+                                inputs: [TapInput(id: source, processes: own, muted: !heard)]))
         }
         for target in targets where live.contains(where: { $0.target == target }) {
             result.append(.init(key: "target." + target, name: "Patchbay Target",
-                                processes: objects(for: target), muted: false, output: devices[target]))
+                                inputs: inputs(live.filter { $0.target == target }), output: devices[target]))
+        }
+        let quieter = live.filter { $0.target == Self.speakers && !passesThrough($0) }
+        if !quieter.isEmpty {
+            result.append(.init(key: "target." + Self.speakers, name: "Patchbay Speakers",
+                                inputs: inputs(quieter), output: systemOutput))
         }
         if let file {
             result.append(.init(key: Self.recorder, name: "Patchbay Recording",
-                                processes: objects(for: Self.recorder), muted: false, file: file))
+                                inputs: inputs(live.filter { $0.target == Self.recorder }), file: file))
         }
         return result
     }
@@ -81,6 +109,8 @@ final class PatchModel: ObservableObject {
     @Published private(set) var silentSource: String?
     @Published private(set) var installing = false
     @Published private(set) var drivers: Set<String> = []
+    /// UID of the system output, or nil if the speaker volume cannot be changed there.
+    @Published private(set) var systemOutput: String?
     let levels = Levels()
 
     private let router: Router?
@@ -251,6 +281,8 @@ final class PatchModel: ObservableObject {
         if next != apps { apps = next }
         let found = Driver.availableUIDs()
         if found != drivers { drivers = found }
+        let output = playableSystemOutput()
+        if output != systemOutput { systemOutput = output }
         if let selected, !cables.contains(selected) { self.selected = nil }
         if let message = router?.recordingError(Patch.recorder) { error = message }
         sync()
@@ -264,7 +296,7 @@ final class PatchModel: ObservableObject {
     private func sync() {
         if !patch.enabled || !hasRecorderCable { finishRecording() }
         router?.apply(patch.requests(open: Set(apps.map(\.id)), 
-                                     processes: processes, devices: devices, recordingTo: recordingFile))
+                                     processes: processes, devices: devices, systemOutput: systemOutput, recordingTo: recordingFile))
     }
 
     private func save() {
@@ -287,7 +319,8 @@ final class PatchModel: ObservableObject {
         for cable in cables where !lacksDevice(cable) {
             guard let s = next[cable.source] else { continue }
             let old = next["→" + cable.target] ?? (0, 0)
-            next["→" + cable.target] = (max(old.0, s.0), max(old.1, s.1))
+            let drop = Self.scale(patch.gain(cable)) - 1
+            next["→" + cable.target] = (max(old.0, s.0 + drop), max(old.1, s.1 + drop))
         }
         if !(next.isEmpty && levels.values.isEmpty) { levels.values = next }
         if silent != silentSource { silentSource = silent }

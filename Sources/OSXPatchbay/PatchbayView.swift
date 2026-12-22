@@ -17,9 +17,14 @@ enum Board {
     static func height(_ rows: Int) -> CGFloat { y(max(rows, 3) - 1) + 48 }
     static func sourcePort(_ index: Int) -> CGPoint { CGPoint(x: 72, y: y(index)) }
     static func targetPort(_ index: Int) -> CGPoint { CGPoint(x: width - 72, y: y(index)) }
-    /// Target row under the pointer, if it is in the right-hand column.
+    /// Row under the pointer, if it is in the right-hand column (targets) or the left-hand one (sources).
     static func targetRow(at point: CGPoint, count: Int) -> Int? {
-        guard point.x > width - 110 else { return nil }
+        point.x > width - 110 ? row(at: point, count: count) : nil
+    }
+    static func sourceRow(at point: CGPoint, count: Int) -> Int? {
+        point.x < 110 ? row(at: point, count: count) : nil
+    }
+    private static func row(at point: CGPoint, count: Int) -> Int? {
         let index = Int(((point.y - first) / row).rounded())
         return (0..<count).contains(index) ? index : nil
     }
@@ -36,10 +41,13 @@ struct CableShape: Shape {
     }
 }
 
+/// The end of a cable that is being plugged in. It can start at a source or at a target.
+enum CableEnd: Equatable { case source(String), target(String) }
+
 struct PatchbayView: View {
     @ObservedObject var model: PatchModel
-    @State private var drag: (source: String, point: CGPoint)?
-    @State private var armed: String?
+    @State private var drag: (from: CableEnd, point: CGPoint)?
+    @State private var armed: CableEnd?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -85,7 +93,7 @@ struct PatchbayView: View {
     private var board: some View {
         let sources = model.sources, targets = model.targetIDs
         let rows = max(sources.count, targets.count) + 1
-        let hovered = drag.flatMap { Board.targetRow(at: $0.point, count: targets.count) }
+        let hovered = drag.flatMap { drop(from: $0.from, at: $0.point) }
         return ZStack(alignment: .topLeading) {
             Text(L("SOURCES")).caption().position(x: 44, y: 20)
             Text(L("TARGETS")).caption().position(x: Board.width - 36, y: 20)
@@ -105,17 +113,17 @@ struct PatchbayView: View {
                         .accessibilityAction { model.selected = cable }
                 }
             }
-            if let drag, let s = sources.firstIndex(where: { $0.id == drag.source }) {
-                CableShape(from: Board.sourcePort(s), to: hovered.map(Board.targetPort) ?? drag.point)
-                    .stroke(sourceColor(drag.source), style: StrokeStyle(lineWidth: 4, lineCap: .round))
+            if let drag, let (from, to) = dragLine(drag.from, drag.point, hovered) {
+                CableShape(from: from, to: to)
+                    .stroke(dragColor(drag.from, hovered), style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .allowsHitTesting(false)
             }
 
             ForEach(Array(sources.enumerated()), id: \.element.id) { index, app in
-                sourceTile(app, index: index, targets: targets)
+                sourceTile(app, index: index, highlighted: hovered == .source(app.id))
             }
             ForEach(Array(targets.enumerated()), id: \.element) { index, id in
-                targetTile(id, index: index, highlighted: hovered == index)
+                targetTile(id, index: index, highlighted: hovered == .target(id))
             }
             addMenu(title: L("Add source"), taken: model.patch.sources) { model.patch.sources.append($0) }
                 .position(x: 40, y: Board.y(sources.count))
@@ -124,6 +132,55 @@ struct PatchbayView: View {
         }
         .frame(width: Board.width, height: Board.height(rows))
         .coordinateSpace(name: "board")
+    }
+
+    // MARK: Plugging in cables
+
+    /// The opposite end under the pointer.
+    private func drop(from: CableEnd, at point: CGPoint) -> CableEnd? {
+        switch from {
+        case .source: return Board.targetRow(at: point, count: model.targetIDs.count).map { .target(model.targetIDs[$0]) }
+        case .target: return Board.sourceRow(at: point, count: model.sources.count).map { .source(model.sources[$0].id) }
+        }
+    }
+    private func plug(_ a: CableEnd, _ b: CableEnd) {
+        switch (a, b) {
+        case let (.source(source), .target(target)), let (.target(target), .source(source)): model.connect(source, target)
+        default: break
+        }
+    }
+    private func click(_ end: CableEnd) {
+        switch (armed, end) {
+        case (.source?, .target), (.target?, .source): plug(armed!, end); armed = nil
+        default: armed = armed == end ? nil : end
+        }
+    }
+    private func socket(_ end: CableEnd) -> CGPoint? {
+        switch end {
+        case let .source(id): return model.sources.firstIndex { $0.id == id }.map(Board.sourcePort)
+        case let .target(id): return model.targetIDs.firstIndex(of: id).map(Board.targetPort)
+        }
+    }
+    private func dragLine(_ from: CableEnd, _ point: CGPoint, _ hovered: CableEnd?) -> (CGPoint, CGPoint)? {
+        guard let start = socket(from) else { return nil }
+        let end = hovered.flatMap(socket) ?? point
+        if case .target = from { return (end, start) }
+        return (start, end)
+    }
+    private func dragColor(_ from: CableEnd, _ hovered: CableEnd?) -> Color {
+        for case let .source(id)? in [from, hovered] { return sourceColor(id) }
+        return Theme.soft
+    }
+    /// Lets a tile or socket start a cable by dragging, or by clicking both ends one after the other.
+    private func plugging<V: View>(_ end: CableEnd, _ view: V) -> some View {
+        view
+            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("board"))
+                .onChanged { drag = (end, $0.location); armed = nil }
+                .onEnded { value in
+                    if let other = drop(from: end, at: value.location) { plug(end, other) }
+                    drag = nil
+                })
+            .onTapGesture { click(end) }
     }
 
     private func sourceColor(_ id: String) -> Color {
@@ -135,24 +192,18 @@ struct PatchbayView: View {
     }
 
     @ViewBuilder
-    private func sourceTile(_ app: OpenApp, index: Int, targets: [String]) -> some View {
+    private func sourceTile(_ app: OpenApp, index: Int, highlighted: Bool) -> some View {
         let connected = model.cables.contains { $0.source == app.id }
-        tile(highlighted: armed == app.id || drag?.source == app.id) { Image(nsImage: app.icon).resizable().padding(4) }
-            .gesture(DragGesture(minimumDistance: 4, coordinateSpace: .named("board"))
-                .onChanged { drag = (app.id, $0.location); armed = nil }
-                .onEnded { value in
-                    if let row = Board.targetRow(at: value.location, count: targets.count) { model.connect(app.id, targets[row]) }
-                    drag = nil
-                })
-            .onTapGesture { armed = armed == app.id ? nil : app.id }
+        let end = CableEnd.source(app.id), active = highlighted || armed == end || drag?.from == end
+        plugging(end, tile(highlighted: active) { Image(nsImage: app.icon).resizable().padding(4) })
             .contextMenu { Button(L("Remove source")) { model.patch.removeSource(app.id) } }
             .accessibilityElement()
             .accessibilityLabel(L("Source \(app.name)"))
             .accessibilityAddTraits(.isButton)
-            .accessibilityAction { armed = app.id }
+            .accessibilityAction { click(end) }
             .help(L("Drag onto a target, or click here and then click the target"))
             .position(x: 40, y: Board.y(index))
-        port(filled: connected, color: sourceColor(app.id)).position(Board.sourcePort(index))
+        plugging(end, port(filled: connected, active: active, color: sourceColor(app.id))).position(Board.sourcePort(index))
         Text(app.name).tileLabel(connected).position(x: 40, y: Board.y(index) + 30)
         MeterView(levels: model.levels, key: app.id).position(x: 11, y: Board.y(index))
     }
@@ -160,14 +211,14 @@ struct PatchbayView: View {
     @ViewBuilder
     private func targetTile(_ id: String, index: Int, highlighted: Bool) -> some View {
         let connected = model.cables.contains { $0.target == id }
-        tile(highlighted: highlighted) {
+        let end = CableEnd.target(id), active = highlighted || armed == end || drag?.from == end
+        plugging(end, tile(highlighted: active) {
             switch id {
             case Patch.speakers: Image(systemName: "speaker.wave.2").font(.system(size: 16))
             case Patch.recorder: Circle().fill(Theme.red).frame(width: 14, height: 14)
             default: if let app = model.app(id) { Image(nsImage: app.icon).resizable().padding(4) }
             }
-        }
-        .onTapGesture { if let source = armed { model.connect(source, id); armed = nil } }
+        })
         .contextMenu {
             if id != Patch.speakers && id != Patch.recorder {
                 Button(L("Remove target")) { model.patch.removeTarget(id) }
@@ -176,9 +227,9 @@ struct PatchbayView: View {
         .accessibilityElement()
         .accessibilityLabel(L("Target \(model.name(id))"))
         .accessibilityAddTraits(.isButton)
-        .accessibilityAction { if let source = armed { model.connect(source, id); armed = nil } }
+        .accessibilityAction { click(end) }
         .position(x: Board.width - 40, y: Board.y(index))
-        port(filled: connected, color: portColor(id)).position(Board.targetPort(index))
+        plugging(end, port(filled: connected, active: active, color: portColor(id))).position(Board.targetPort(index))
         Text(model.name(id)).tileLabel(connected).position(x: Board.width - 40, y: Board.y(index) + 30)
         MeterView(levels: model.levels, key: "→" + id).position(x: Board.width - 11, y: Board.y(index))
     }
@@ -196,12 +247,16 @@ struct PatchbayView: View {
             .contentShape(Rectangle())
     }
 
-    private func port(filled: Bool, color: Color) -> some View {
-        let active = filled && model.patch.enabled
-        return Circle().fill(active ? color : Theme.panel)
-            .overlay(Circle().strokeBorder(active ? color : Theme.off, lineWidth: 2))
-            .frame(width: 10, height: 10)
-            .allowsHitTesting(false)
+    private func port(filled: Bool, active: Bool, color: Color) -> some View {
+        let lit = filled && model.patch.enabled
+        return Circle().fill(lit ? color : Theme.panel)
+            .overlay(Circle().strokeBorder(active ? Theme.amber : lit ? color : Theme.off, lineWidth: 2))
+            .frame(width: active ? 16 : 12, height: active ? 16 : 12)
+            // Larger than it looks, so the small circle is easy to hit.
+            .frame(width: 24, height: 32)
+            .contentShape(Rectangle())
+            .accessibilityHidden(true)
+            .help(L("Drag to the other side, or click both ends one after the other"))
     }
 
     private func addMenu(title: String, taken: [String], add: @escaping (String) -> Void) -> some View {
@@ -229,30 +284,53 @@ struct PatchbayView: View {
     // MARK: Selected cable
 
     private var detail: some View {
-        HStack(spacing: 12) {
-            if let cable = model.selected {
-                RoundedRectangle(cornerRadius: 2).fill(color(cable)).frame(width: 4, height: 36)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("\(model.name(cable.source)) → \(model.name(cable.target))").font(.system(size: 13, weight: .semibold))
-                    Text(explain(cable)).hint()
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                if let cable = model.selected {
+                    RoundedRectangle(cornerRadius: 2).fill(color(cable)).frame(width: 4, height: 36)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("\(model.name(cable.source)) → \(model.name(cable.target))").font(.system(size: 13, weight: .semibold))
+                        Text(explain(cable)).hint()
+                    }
+                    Spacer(minLength: 0)
+                    let heard = model.isMonitored(cable.source)
+                    if cable.target != Patch.speakers {
+                        iconButton(heard ? "speaker.wave.2" : "speaker.slash",
+                                   heard ? L("Stop monitoring") : L("Monitor through speakers")) { model.toggleMonitor(cable.source) }
+                    }
+                    iconButton("xmark", L("Unplug cable")) { model.disconnect(cable) }
+                } else {
+                    Text(prompt).hint()
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
-                let heard = model.isMonitored(cable.source)
-                if cable.target != Patch.speakers {
-                    iconButton(heard ? "speaker.wave.2" : "speaker.slash",
-                               heard ? L("Stop monitoring") : L("Monitor through speakers")) { model.toggleMonitor(cable.source) }
-                }
-                iconButton("xmark", L("Unplug cable")) { model.disconnect(cable) }
-            } else {
-                Text(prompt).hint()
-                Spacer(minLength: 0)
+            }
+            if let cable = model.selected, model.cables.contains(cable) { volume(cable) }
+        }
+        // Fixed height, so the panel does not jump when a cable is selected.
+        .padding(.horizontal, 16).frame(height: 100)
+    }
+
+    @ViewBuilder
+    private func volume(_ cable: Cable) -> some View {
+        if cable.target == Patch.speakers && model.systemOutput == nil {
+            Text(L("Volume is not available for multi-output devices.")).hint().frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            let value = Binding(get: { model.patch.volume(cable) }, set: { model.patch.setVolume($0, of: cable) })
+            HStack(spacing: 10) {
+                Image(systemName: "speaker.fill").font(.system(size: 11)).foregroundStyle(Theme.dim)
+                VolumeSlider(value: value, color: color(cable))
+                Text("\(Int((value.wrappedValue * 100).rounded())) %").font(.system(size: 11)).monospacedDigit()
+                    .foregroundColor(Theme.soft).frame(width: 42, alignment: .trailing)
             }
         }
-        .padding(.horizontal, 16).frame(minHeight: 60)
     }
 
     private var prompt: String {
-        if let armed { return L("\(model.name(armed)) selected. Now click a target.") }
+        switch armed {
+        case let .source(id)?: return L("\(model.name(id)) selected. Now click a target.")
+        case let .target(id)?: return L("\(model.name(id)) selected. Now click a source.")
+        case nil: break
+        }
         if !model.patch.enabled { return L("All apps play through the speakers as usual. Your cables stay plugged in.") }
         if model.sources.isEmpty { return L("Add an open app with + on the left.") }
         return L("Drag an app onto a target to plug in a cable.")
@@ -355,6 +433,33 @@ struct PatchSwitchStyle: ToggleStyle {
         }
         .buttonStyle(.plain)
         .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
+    }
+}
+
+/// Volume of one cable. Double-click resets it to 100 %.
+struct VolumeSlider: View {
+    @Binding var value: Double
+    let color: Color
+    private let knob: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { area in
+            let travel = area.size.width - knob
+            ZStack(alignment: .leading) {
+                Capsule().fill(Theme.track).frame(height: 4)
+                Capsule().fill(color).frame(width: knob / 2 + travel * value, height: 4)
+                Circle().fill(Theme.soft).frame(width: knob, height: knob).offset(x: travel * value)
+            }
+            .frame(maxHeight: .infinity)
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged {
+                value = min(1, max(0, ($0.location.x - knob / 2) / travel))
+            })
+            .simultaneousGesture(TapGesture(count: 2).onEnded { value = 1 })
+        }
+        .frame(height: 20)
+        .help(L("Volume of this cable. Double-click for 100 %."))
+        .accessibilityRepresentation { Slider(value: $value, in: 0...1) { Text(L("Volume")) } }
     }
 }
 

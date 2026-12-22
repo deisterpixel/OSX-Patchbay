@@ -1,3 +1,4 @@
+import AVFoundation
 import CoreAudio
 import Foundation
 
@@ -7,8 +8,7 @@ final class Router {
     struct Request: Equatable {
         var key: String
         var name: String
-        var processes: [AudioObjectID]
-        var muted: Bool
+        var inputs: [TapInput]
         var output: String?
         var file: URL?
     }
@@ -27,13 +27,14 @@ final class Router {
             for key in engines.keys where !wanted.contains(key) { replace(key, with: nil) }
             for request in requests {
                 do {
-                    if let engine = engine(request.key) {
-                        try engine.update(processes: request.processes, muted: request.muted)
+                    if let engine = engine(request.key), engine.fits(request.inputs, output: request.output) {
+                        try engine.update(request.inputs)
                     } else {
+                        let open = replace(request.key, with: nil)
                         replace(request.key, with: try TapEngine(
-                            name: request.name, uid: request.key,
-                            processes: request.processes, muted: request.muted,
-                            playInto: request.output, recordTo: request.file))
+                            name: request.name, uid: request.key, inputs: request.inputs,
+                            playInto: request.output, recordTo: request.file,
+                            continuing: open?.url == request.file ? open : nil))
                     }
                 } catch {
                     replace(request.key, with: nil)
@@ -50,12 +51,13 @@ final class Router {
         return engines[key]
     }
 
-    private func replace(_ key: String, with engine: TapEngine?) {
+    @discardableResult
+    private func replace(_ key: String, with engine: TapEngine?) -> AVAudioFile? {
         lock.lock()
         let old = engines[key]
         engines[key] = engine
         lock.unlock()
-        old?.stop()
+        return old?.stop()
     }
 
     func peaks() -> [String: (Float, Float)] {

@@ -95,3 +95,26 @@ enum AudioProcesses {
         return nil
     }
 }
+
+func audioDevice(withUID uid: String) -> AudioObjectID? {
+    audioObjectList(kAudioHardwarePropertyDevices).first { audioString($0, kAudioDevicePropertyDeviceUID) == uid }
+}
+
+/// Zero-based channels a device uses for left and right. Interfaces with many outputs can move them.
+func stereoChannels(ofDevice uid: String) -> (Int, Int) {
+    guard let device = audioDevice(withUID: uid) else { return (0, 1) }
+    var addr = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyPreferredChannelsForStereo,
+                                          mScope: kAudioObjectPropertyScopeOutput, mElement: 0)
+    var pair: [UInt32] = [1, 2]
+    var size = UInt32(8)
+    guard AudioObjectGetPropertyData(device, &addr, 0, nil, &size, &pair) == noErr, pair[0] > 0, pair[1] > 0 else { return (0, 1) }
+    return (Int(pair[0]) - 1, Int(pair[1]) - 1)
+}
+
+/// The system output, if the app can play into it itself. Multi-output devices cannot be nested.
+func playableSystemOutput() -> String? {
+    let device: AudioObjectID = audioValue(AudioObjectID(kAudioObjectSystemObject), kAudioHardwarePropertyDefaultOutputDevice, 0)
+    let transport: UInt32 = audioValue(device, kAudioDevicePropertyTransportType, 0)
+    guard device != 0, transport != kAudioDeviceTransportTypeAggregate else { return nil }
+    return audioString(device, kAudioDevicePropertyDeviceUID)
+}

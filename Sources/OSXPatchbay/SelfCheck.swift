@@ -30,14 +30,26 @@ enum SelfCheck {
         expect(patch.cables.count == 1, "No duplicate cable, no cable to itself")
         patch.connect("b", "t"); patch.connect("b", Patch.speakers)
         func requests(_ open: Set<String>, devices: [String: String] = ["t": "D"]) -> [Router.Request] {
-            patch.requests(open: open, processes: ["a": [1], "b": [2]], devices: devices, recordingTo: nil)
+            patch.requests(open: open, processes: ["a": [1], "b": [2]], devices: devices, systemOutput: "S", recordingTo: nil)
         }
         let all = requests(["a", "b", "t"])
-        expect(all.first { $0.key == "source.a" }?.muted == true, "Source is muted without a speaker cable")
-        expect(all.first { $0.key == "source.b" }?.muted == false, "Source stays audible with a speaker cable")
-        expect(all.first { $0.key == "target.t" }?.processes == [1, 2], "Two sources are mixed in the target")
+        expect(all.first { $0.key == "source.a" }?.inputs[0].muted == true, "Source is muted without a speaker cable")
+        expect(all.first { $0.key == "source.b" }?.inputs[0].muted == false, "Source stays audible with a speaker cable")
+        expect(all.first { $0.key == "target.t" }?.inputs.map(\.processes) == [[1], [2]], "Two sources are mixed in the target")
         expect(!requests(["a", "b"]).contains { $0.key == "source.a" }, "Target closed: source plays normally again")
-        expect(requests(["b", "t"]).first { $0.key == "target.t" }?.processes == [2], "Closed source is dropped")
+        expect(requests(["b", "t"]).first { $0.key == "target.t" }?.inputs.map(\.processes) == [[2]], "Closed source is dropped")
+        let speaker = Cable(source: "b", target: Patch.speakers)
+        patch.setVolume(0.5, of: speaker)
+        patch.setVolume(0.5, of: Cable(source: "a", target: "t"))
+        let quiet = requests(["a", "b", "t"])
+        expect(quiet.first { $0.key == "target.t" }?.inputs.map(\.gain) == [0.25, 1], "Volume applies to one cable only")
+        expect(quiet.first { $0.key == "source.b" }?.inputs[0].muted == true
+            && quiet.first { $0.key == "target.speakers" }?.output == "S", "Quieter speaker cable is played by the app")
+        let copy = try? JSONDecoder().decode(Patch.self, from: JSONEncoder().encode(patch))
+        expect(copy == patch, "Volume is saved")
+        let old = #"{"sources":["a"],"targets":[],"cables":[{"source":"a","target":"speakers"}],"enabled":true}"#
+        expect((try? JSONDecoder().decode(Patch.self, from: Data(old.utf8)))?.cables.count == 1, "Patches of older versions still load")
+        patch.setVolume(1, of: speaker)
         expect(!requests(["a", "t"], devices: [:]).contains { $0.key == "source.a" }, "No source is muted without the driver")
         let slots = Driver.slots(for: ["com.apple.logic10", "x", "com.apple.garageband10", "y", "z"])
         expect(Set(slots.values.map(\.uid)).count == 4 && slots["z"] == nil, "Every target app gets its own device")
@@ -157,6 +169,27 @@ enum SelfCheck {
         model.selected = nil; pause(0.2)
         click(200, (y1 + y2) / 2)
         expect(model.selected != nil, "Clicking a cable selects it")
+        // The small sockets, in both directions.
+        func dragBetween(_ x1: CGFloat, _ a: CGFloat, _ x2: CGFloat, _ b: CGFloat) {
+            send(.leftMouseDown, x1, a)
+            for i in 1...6 { let t = CGFloat(i) / 6; send(.leftMouseDragged, x1 + (x2 - x1) * t, a + (b - a) * t) }
+            send(.leftMouseUp, x2, b); pause(0.3)
+        }
+        model.patch.cables = []
+        click(72, y1); click(328, y2)
+        expect(model.cables == [Cable(source: first, target: Patch.recorder)], "Clicking two sockets plugs a cable")
+        dragBetween(72, y2, 328, y1)
+        expect(model.cables.contains(Cable(source: second, target: Patch.speakers)), "Dragging from a source socket plugs a cable")
+        model.patch.cables = []
+        dragBetween(328, y1, 72, y1)
+        expect(model.cables == [Cable(source: first, target: Patch.speakers)], "Dragging back from a target socket plugs a cable")
+        model.connect(second, Patch.recorder); pause(0.3)
+        capture("volume.png")
+        let slider = top + Board.height(3) + 1 + 74
+        if model.systemOutput != nil || model.selected?.target == Patch.recorder { dragBetween(330, slider, 130, slider) }
+        let volume = model.patch.volume(Cable(source: second, target: Patch.recorder))
+        expect(volume > 0.2 && volume < 0.5, "Slider changes the volume (\(volume))")
+        expect(model.patch.volume(Cable(source: first, target: Patch.speakers)) == 1, "Other cables keep their volume")
         click(365, 23)
         expect(!model.patch.enabled && model.cables.count == 2, "Switch pauses, cables stay")
         click(365, 23)
@@ -194,7 +227,7 @@ enum SelfCheck {
 
         let recording = folder.appendingPathComponent("recording.wav")
         let source = try TapEngine(name: "Patchbay Check", uid: "check.source",
-                                   processes: [object], muted: true, recordTo: recording)
+                                   inputs: [TapInput(id: "a", processes: [object], muted: true)], recordTo: recording)
         var peak: Float = 0
         // Leaves time to answer the system prompt for audio permission.
         let end = Date().addingTimeInterval(20)
@@ -216,7 +249,7 @@ enum SelfCheck {
         let router = Router()
         func route() {
             router.apply(patch.requests(open: ["tone"], processes: ["tone": [object]],
-                                        devices: [:], recordingTo: nil))
+                                        devices: [:], systemOutput: nil, recordingTo: nil))
         }
         func level(_ seconds: Double) -> Float {
             var peak: Float = 0
@@ -232,15 +265,43 @@ enum SelfCheck {
         // The way to GarageBand: tap → virtual device → its input.
         let uid = "OSXPatchbay:2"
         if let device = audioObjectList(kAudioHardwarePropertyDevices).first(where: { audioString($0, kAudioDevicePropertyDeviceUID) == uid }) {
-            let target = try TapEngine(name: "Patchbay Check", uid: "check.target", processes: [object], muted: true, playInto: uid)
-            let heard = try readInput(of: device)
-            expect(heard > 0.01, "Test tone arrives at the virtual input (\(heard))")
+            let target = try TapEngine(name: "Patchbay Check", uid: "check.target", inputs: [
+                TapInput(id: "a", processes: [object], muted: true, gain: 0.5), TapInput(id: "b", processes: [object], gain: 0.25)
+            ], playInto: uid)
+            // The first second contains the start of the stream, so only the later readings count.
+            let heard = try (0..<3).map { _ in try readInput(of: device) }
+            expect(heard.dropFirst().allSatisfy { abs($0 - 0.0375) < 0.0005 },
+                   "Two cables with 50 % and 25 % gain are mixed correctly at the virtual input (\(heard))")
+            try target.update([TapInput(id: "a", processes: [object], muted: true, gain: 0.1), TapInput(id: "b", processes: [object], gain: 0)])
+            usleep(200000)
+            let lower = try readInput(of: device)
+            expect(abs(lower - 0.005) < 0.001, "Volume changes while playing (\(lower))")
             target.stop()
         } else { lines.append("–       Driver not installed, the way to GarageBand was not checked") }
+        // Quieter speaker cable: silent here (gain 0), but the system output has to accept it.
+        if let output = playableSystemOutput() {
+            let speakers = try TapEngine(name: "Patchbay Check", uid: "check.speakers",
+                                         inputs: [TapInput(id: "a", processes: [object], muted: true, gain: 0)], playInto: output)
+            usleep(500000)
+            expect(speakers.isRunning, "App can play into the system output")
+            speakers.stop()
+        }
+        // A new cable during a recording continues the same file.
+        let long = folder.appendingPathComponent("continued.wav")
+        let input = TapInput(id: "a", processes: [object], muted: true)
+        let before = try TapEngine(name: "Patchbay Check", uid: "check.source", inputs: [input], recordTo: long)
+        usleep(700000)
+        let open = before.stop()
+        let half = open?.length ?? 0
+        let after = try TapEngine(name: "Patchbay Check", uid: "check.source",
+                                  inputs: [input, TapInput(id: "b", processes: [object])], recordTo: long, continuing: open)
+        usleep(700000)
+        let full = after.stop()?.length ?? 0
+        expect(half > 0 && full > half, "Recording continues when a cable is added (\(half) → \(full) frames)")
         // Quick off and on: the same device must be available again at once.
         for _ in 0..<5 {
             let again = try TapEngine(name: "Patchbay Check", uid: "check.source",
-                                      processes: [object], muted: false)
+                                      inputs: [TapInput(id: "a", processes: [object], muted: true)])
             again.stop()
         }
         expect(true, "Switched off and on quickly five times")

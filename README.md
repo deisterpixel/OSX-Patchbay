@@ -30,7 +30,8 @@ Plug Spotify, VLC or your browser into GarageBand or Logic Pro, or record it str
 
 ## Features
 
-- **Cables:** drag an app onto a target, or click the source and then the target. One source can feed several targets, and several sources are mixed in one target.
+- **Cables:** drag from an app or its small socket to the other side, or click both ends one after the other. It works in both directions. One source can feed several targets, and several sources are mixed in one target.
+- **Volume per cable:** click a cable and move the slider. Double-click the slider for 100 %.
 - **Open apps only:** the lists show only apps that are running. Close an app and its cable returns when you open it again.
 - **On/off switch:** pauses all routing. Your cables stay plugged in and are saved.
 - **Level meters:** stereo meters for every connected source and target.
@@ -76,11 +77,14 @@ A connected source is muted on your speakers unless it also has a cable to **Spe
 ## How it works
 
 ```
-source app ──► Core Audio process tap ──┬──► level meter / WAV file
-                                        └──► virtual device ──► input of the target app
+source app ──► Core Audio process tap ──► volume per cable, mix ──┬──► WAV file
+                                                                  ├──► speakers (cables below 100 %)
+                                                                  └──► virtual device ──► input of the target app
 ```
 
 The app taps the audio of the source with a [Core Audio process tap](https://developer.apple.com/documentation/coreaudio/capturing-system-audio-with-core-audio-taps). DAWs received only silence when reading such a tap directly, so the app plays the audio into its own virtual device, which looks like a normal audio interface to the DAW.
+
+A speaker cable at 100 % leaves the normal macOS output untouched. Below 100 % the app mutes the original and plays the quieter version itself. This is not available for multi-output devices.
 
 | Path | Content |
 | --- | --- |
