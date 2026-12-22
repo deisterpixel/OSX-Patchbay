@@ -1,13 +1,32 @@
-# OSX Patchbay
+<div align="center">
 
-A small macOS menu bar app that routes audio from one app to another with virtual cables.
-Plug Spotify, VLC or your browser into GarageBand or Logic Pro, or record it straight to a WAV file.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/logo-dark.png">
+  <img src="docs/logo-light.png" width="440" alt="OSX Patchbay">
+</picture>
 
-<img src="docs/screenshot.png" width="420" alt="OSX Patchbay with three cables: Spotify to GarageBand, VLC to the recorder, Safari to the speakers">
+**Route audio between Mac apps with virtual cables.**<br>
+Plug Spotify, VLC or your browser into GarageBand or Logic Pro, or record it straight to a WAV file. All from the menu bar.
+
+[![License: MIT](https://img.shields.io/github/license/deisterpixel/OSX-Patchbay?color=1f7ed0)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/deisterpixel/OSX-Patchbay?color=3fa34d)](https://github.com/deisterpixel/OSX-Patchbay/commits/main)
+![Status: prototype](https://img.shields.io/badge/status-prototype-e58e0a)
+![macOS 14.4 or later](https://img.shields.io/badge/macOS-14.4%2B-24292f?logo=apple&logoColor=white)<br>
+![App: Swift](https://img.shields.io/badge/app-Swift-f05138?logo=swift&logoColor=white)
+![Driver: C](https://img.shields.io/badge/driver-C-5c6bc0)
+![Audio: Core Audio](https://img.shields.io/badge/audio-Core_Audio-8a5cd6)
+![Languages: English and German](https://img.shields.io/badge/languages-EN_%7C_DE-168a8a)
+
+<img src="docs/hero.jpg" width="100%" alt="The OSX Patchbay panel below the menu bar with three cables: Spotify to GarageBand, VLC to the recorder, Safari to the speakers">
 
 <sub>Rendered from the app with sample data.</sub>
 
-> **Status:** working prototype. Routing into GarageBand has been tried by hand; Logic Pro uses the same path but has not been tested yet.
+[Features](#features) · [Install](#install) · [GarageBand and Logic Pro](#use-it-with-garageband-or-logic-pro) · [How it works](#how-it-works) · [Uninstall](#uninstall)
+
+</div>
+
+> [!NOTE]
+> This is a working prototype. Routing into GarageBand has been tried by hand; Logic Pro uses the same path but has not been tested yet.
 
 ## Features
 

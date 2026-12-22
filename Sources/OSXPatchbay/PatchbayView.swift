@@ -69,7 +69,7 @@ struct PatchbayView: View {
             Text(status).font(.system(size: 12)).foregroundStyle(Theme.dim)
             Spacer()
             Toggle("Routing", isOn: $model.patch.enabled)
-                .toggleStyle(.switch).labelsHidden().tint(Theme.amber)
+                .toggleStyle(PatchSwitchStyle())
                 .help(model.patch.enabled ? L("Pause all cables") : L("Activate all cables"))
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
@@ -339,6 +339,22 @@ struct PatchbayView: View {
             .help(L("Settings")).accessibilityLabel(L("Settings"))
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
+    }
+}
+
+/// Amber switch. The system switch turns grey in inactive windows and then looks switched off.
+struct PatchSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            Capsule().fill(configuration.isOn ? Theme.amber : Theme.edge).frame(width: 38, height: 22)
+                .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                    Circle().fill(configuration.isOn ? Theme.panel : Theme.soft).padding(3)
+                }
+                .contentShape(Capsule())
+                .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }
 

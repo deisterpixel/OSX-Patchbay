@@ -66,9 +66,9 @@ enum SelfCheck {
         snapshot(model, folder.appendingPathComponent("off.png"))
     }
 
-    /// Renders the picture for the README.
+    /// Renders the pictures for the README into a folder.
     static func screenshot(to path: String) {
-        final class KeyWindow: NSWindow { override var isKeyWindow: Bool { true } }
+        let folder = URL(fileURLWithPath: path, isDirectory: true)
         let sources = ["com.spotify.client", "org.videolan.vlc", "com.apple.Safari"], target = "com.apple.garageband10"
         let model = PatchModel.demo(sources: sources, target: target)
         model.connect(sources[1], Patch.recorder)
@@ -76,18 +76,23 @@ enum SelfCheck {
         model.connect(sources[0], target)
         model.levels.values = [sources[0]: (0.78, 0.71), sources[1]: (0.55, 0.61), sources[2]: (0.36, 0.42),
                                "→" + target: (0.78, 0.71), "→recorder": (0.55, 0.61), "→speakers": (0.36, 0.42)]
-        let view = NSHostingView(rootView: PatchbayView(model: model)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.edge))
-            .padding(48).background(Theme.rgb(0x46525C)))
-        view.appearance = NSAppearance(named: .darkAqua)
+        render(ReadmeHero(model: model), to: folder.appendingPathComponent("hero.jpg"))
+        render(ReadmeLogo(dark: false), to: folder.appendingPathComponent("logo-light.png"))
+        render(ReadmeLogo(dark: true), to: folder.appendingPathComponent("logo-dark.png"))
+    }
+
+    private static func render<Content: View>(_ content: Content, to url: URL) {
+        let view = NSHostingView(rootView: content)
         view.frame = NSRect(origin: .zero, size: view.fittingSize)
-        let window = KeyWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isOpaque = false
+        window.backgroundColor = .clear
         window.contentView = view
         RunLoop.main.run(until: Date().addingTimeInterval(0.5))
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
         view.cacheDisplay(in: view.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+        let jpeg = url.pathExtension == "jpg"
+        try? rep.representation(using: jpeg ? .jpeg : .png, properties: jpeg ? [.compressionFactor: 0.9] : [:])?.write(to: url)
     }
 
     private static func snapshot(_ model: PatchModel, _ url: URL) {
