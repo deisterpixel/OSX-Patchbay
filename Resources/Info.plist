@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>OSX Patchbay</string>
+<key>CFBundleDisplayName</key><string>OSX Patchbay</string>
+<key>CFBundleIdentifier</key><string>local.osxpatchbay.app</string>
+<key>CFBundleExecutable</key><string>OSXPatchbay</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>LSMinimumSystemVersion</key><string>14.4</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>LSUIElement</key><true/>
+<key>NSAudioCaptureUsageDescription</key><string>OSX Patchbay taps the audio of the apps you connect, to route or record it.</string>
+<key>NSMicrophoneUsageDescription</key><string>OSX Patchbay only uses its own virtual audio devices, not your microphone. macOS treats both the same.</string>
+</dict></plist>

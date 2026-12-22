@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>OSX Patchbay Driver</string>
+<key>CFBundleIdentifier</key><string>local.osxpatchbay.driver</string>
+<key>CFBundleExecutable</key><string>OSXPatchbay</string>
+<key>CFBundlePackageType</key><string>BNDL</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFPlugInFactories</key><dict><key>7B0C6E52-3C0B-4B0E-9D53-6E0D5B7A41C9</key><string>OSXPatchbay_Create</string></dict>
+<key>CFPlugInTypes</key><dict><key>443ABAB8-E7B3-491A-B985-BEB9187030DB</key><array><string>7B0C6E52-3C0B-4B0E-9D53-6E0D5B7A41C9</string></array></dict>
+</dict></plist>

@@ -1,0 +1,2 @@
+"NSAudioCaptureUsageDescription" = "OSX Patchbay taps the audio of the apps you connect, to route or record it.";
+"NSMicrophoneUsageDescription" = "OSX Patchbay only uses its own virtual audio devices, not your microphone. macOS treats both the same.";

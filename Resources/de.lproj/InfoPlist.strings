@@ -1,0 +1,2 @@
+"NSAudioCaptureUsageDescription" = "OSX Patchbay greift den Ton der Apps ab, die du verkabelst, um ihn weiterzuleiten oder aufzunehmen.";
+"NSMicrophoneUsageDescription" = "OSX Patchbay nutzt nur seine eigenen virtuellen Audiogeräte, nicht dein Mikrofon. macOS behandelt beide gleich.";
