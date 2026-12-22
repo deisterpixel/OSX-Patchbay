@@ -14,6 +14,7 @@
 "Cables to apps need the audio driver." = "Für Kabel zu Apps fehlt der Audiotreiber.";
 "Check audio permission" = "Audio-Erlaubnis prüfen";
 "Choose “%@” as the input device there" = "Dort als Eingabegerät „%@“ wählen";
+"Click a cable or a plug to change its volume or unplug it." = "Klicke ein Kabel oder einen Stecker an, um die Lautstärke zu ändern oder es zu ziehen.";
 "Could not change the cable" = "Kabel konnte nicht geändert werden";
 "Could not create the audio device" = "Audiogerät konnte nicht angelegt werden";
 "Could not open the target device" = "Zielgerät konnte nicht geöffnet werden";
@@ -65,3 +66,4 @@
 "Waiting for the audio driver" = "Wartet auf den Audiotreiber";
 "no cables" = "keine Kabel";
 "paused" = "pausiert";
+"recording" = "Aufnahme läuft";

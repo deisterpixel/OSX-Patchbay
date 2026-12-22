@@ -14,6 +14,7 @@
 "Cables to apps need the audio driver." = "Cables to apps need the audio driver.";
 "Check audio permission" = "Check audio permission";
 "Choose “%@” as the input device there" = "Choose “%@” as the input device there";
+"Click a cable or a plug to change its volume or unplug it." = "Click a cable or a plug to change its volume or unplug it.";
 "Could not change the cable" = "Could not change the cable";
 "Could not create the audio device" = "Could not create the audio device";
 "Could not open the target device" = "Could not open the target device";
@@ -65,3 +66,4 @@
 "Waiting for the audio driver" = "Waiting for the audio driver";
 "no cables" = "no cables";
 "paused" = "paused";
+"recording" = "recording";

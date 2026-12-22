@@ -30,11 +30,11 @@ Plug Spotify, VLC or your browser into GarageBand or Logic Pro, or record it str
 
 ## Features
 
-- **Cables:** drag from an app or its small socket to the other side, or click both ends one after the other. It works in both directions. One source can feed several targets, and several sources are mixed in one target.
-- **Volume per cable:** click a cable and move the slider. Double-click the slider for 100 %.
+- **Cables:** real patch cables with plugs. Drag from an app or its jack to the other side, or click both ends one after the other. It works in both directions, and every cable gets its own plug. One source can feed several targets, and several sources are mixed in one target.
+- **Volume per cable:** click a cable or a plug and move the slider. Double-click the slider for 100 %. Cables that are turned down carry a small tag with their value.
 - **Open apps only:** the lists show only apps that are running. Close an app and its cable returns when you open it again.
 - **On/off switch:** pauses all routing. Your cables stay plugged in and are saved.
-- **Level meters:** stereo meters for every connected source and target.
+- **Level meters:** segmented stereo meters for every connected source and target.
 - **Recorder:** records to 24-bit WAV files in `Music/OSX Patchbay`.
 - **Monitoring:** choose per source whether you still hear it through the speakers.
 - **Launch at login**

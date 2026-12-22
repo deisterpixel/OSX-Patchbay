@@ -86,6 +86,7 @@ enum SelfCheck {
         model.connect(sources[1], Patch.recorder)
         model.connect(sources[2], Patch.speakers)
         model.connect(sources[0], target)
+        model.patch.setVolume(0.6, of: Cable(source: sources[2], target: Patch.speakers))
         model.levels.values = [sources[0]: (0.78, 0.71), sources[1]: (0.55, 0.61), sources[2]: (0.36, 0.42),
                                "→" + target: (0.78, 0.71), "→recorder": (0.55, 0.61), "→speakers": (0.36, 0.42)]
         render(ReadmeHero(model: model), to: folder.appendingPathComponent("hero.jpg"))
@@ -167,7 +168,7 @@ enum SelfCheck {
         click(40, y2); click(360, y1)
         expect(model.cables.contains(Cable(source: second, target: Patch.speakers)), "Clicking source and target plugs a cable")
         model.selected = nil; pause(0.2)
-        click(200, (y1 + y2) / 2)
+        click(200, (y1 + y2) / 2 + Board.sag * 0.75)
         expect(model.selected != nil, "Clicking a cable selects it")
         // The small sockets, in both directions.
         func dragBetween(_ x1: CGFloat, _ a: CGFloat, _ x2: CGFloat, _ b: CGFloat) {
